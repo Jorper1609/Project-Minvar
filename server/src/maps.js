@@ -51,20 +51,170 @@ function hashStr(s) {
   return h >>> 0;
 }
 
-// Generate a closed loop path with varied corners/straights/elevation.
-function genLoop(rng, points, radius) {
+// ---- Layout templates: each produces a topologically DIFFERENT circuit ----
+// (not just recolours: distinct corner sets, straights, chicanes, elevation).
+
+// Classic racing-loop: long straights joined by rounded corners, random chicane.
+function tplClassic(rng, n, R) {
+  const corners = 4 + Math.floor(rng() * 3);            // 4..6 main apexes
   const pts = [];
-  for (let i = 0; i < points; i++) {
-    const ang = (i / points) * Math.PI * 2;
-    const wobble = 0.45 + rng() * 0.9;
-    const r = radius * wobble;
+  const baseAng = rng() * Math.PI * 2;
+  const radii = [];
+  for (let i = 0; i < corners; i++) radii.push(R * (0.55 + rng() * 0.75));
+  let ang = baseAng;
+  for (let i = 0; i < corners; i++) {
+    const seg = (Math.PI * 2) / corners;
+    const steps = 3 + Math.floor(rng() * 3);
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const a = ang + seg * t;
+      const r = radii[i] * (1 - 0.18 * Math.sin(t * Math.PI)); // slight pinch at apex
+      pts.push({ x: Math.cos(a) * r, z: Math.sin(a) * r * 0.9, y: (rng() - 0.5) * R * 0.05 });
+    }
+    // chicane: zig-zag inserted on ~35% of straights
+    if (rng() < 0.35 && pts.length > 2) {
+      const p = pts[pts.length - 1];
+      const nx = Math.cos(ang + seg), nz = Math.sin(ang + seg);
+      const px = -nz, pz = nx;
+      pts.push({ x: p.x + px * R * 0.06, z: p.z + pz * R * 0.06, y: p.y });
+      pts.push({ x: p.x - px * R * 0.05, z: p.z - pz * R * 0.05, y: p.y });
+    }
+    ang += seg;
+  }
+  return resample(pts, n);
+}
+
+// Street circuit: rectilinear grid segments with 90° corners (city GP feel).
+function tplStreet(rng, n, R) {
+  const blocks = 5 + Math.floor(rng() * 4);
+  const pts = [];
+  let x = -R, z = -R * (0.4 + rng() * 0.5), dir = 0; // 0=E,1=S,2=W,3=N
+  const step = () => R * (0.35 + rng() * 0.7);
+  for (let i = 0; i < blocks; i++) {
+    const d = step();
+    if (dir === 0) x += d; else if (dir === 1) z += d; else if (dir === 2) x -= d; else z -= d;
+    pts.push({ x, z, y: rng() < 0.25 ? R * 0.05 * (rng() - 0.5) : 0 });
+    dir = (dir + (rng() < 0.75 ? 1 : 3)) % 4;          // mostly right-hand turns
+    pts.push({ x: x + [1,0,-1,0][dir] * R * 0.12, z: z + [0,1,0,-1][dir] * R * 0.12, y: 0 });
+  }
+  // close back toward start with two legs
+  pts.push({ x: -R, z, y: 0 }, { x: -R, z: -R * 0.4, y: 0 });
+  return resample(pts, n);
+}
+
+// Figure-8: two lobes crossing near centre (requires elevation change at crossover).
+function tplFigure8(rng, n, R) {
+  const pts = [];
+  const k = 0.8 + rng() * 0.5;
+  const rot = rng() * Math.PI;
+  const steps = Math.max(n, 24);
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const fx = Math.sin(t) * R;
+    const fz = Math.sin(t) * Math.cos(t) * R * k;
+    const x = fx * Math.cos(rot) - fz * Math.sin(rot);
+    const z = fx * Math.sin(rot) + fz * Math.cos(rot);
+    // bridge over the crossover: lift when passing near origin
+    const near = Math.hypot(x, z) < R * 0.25 ? 1 : 0;
+    pts.push({ x, z, y: near ? R * 0.09 : (rng() - 0.5) * R * 0.02 });
+  }
+  return resample(pts, n);
+}
+
+// Point-to-point mountain: hairpins climbing, then fast descent back (closed via valley).
+function tplMountain(rng, n, R) {
+  const pts = [];
+  const switchbacks = 4 + Math.floor(rng() * 3);
+  let side = 1;
+  for (let i = 0; i <= switchbacks; i++) {
+    const t = i / switchbacks;
+    const y = t * R * 0.28;                          // climb
+    pts.push({ x: side * R * (0.35 + rng() * 0.3), z: -R * 0.8 + t * R * 1.6, y });
+    side *= -1;
+    pts.push({ x: side * R * (0.3 + rng() * 0.2), z: -R * 0.8 + t * R * 1.6 + R * 0.18, y });
+  }
+  // ridge run + descent loop back to start
+  pts.push({ x: R * 0.5, z: R * 0.95, y: R * 0.26 }, { x: 0, z: R * 1.05, y: R * 0.15 },
+           { x: -R * 0.6, z: R * 0.7, y: R * 0.05 }, { x: -R * 0.9, z: 0, y: 0 });
+  return resample(pts, n);
+}
+
+// Marina ring: gentle elliptical course with buoy slalom (boat races).
+function tplMarina(rng, n, R) {
+  const pts = [];
+  const a = R * (0.9 + rng() * 0.4), b = R * (0.5 + rng() * 0.3);
+  const steps = Math.max(n, 18);
+  const slalom = rng() < 0.6;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    let x = Math.cos(t) * a, z = Math.sin(t) * b;
+    if (slalom && i % 3 === 1) { x += (rng() - 0.5) * R * 0.25; z += (rng() - 0.5) * R * 0.25; }
+    pts.push({ x, z, y: 0 });
+  }
+  return resample(pts, n);
+}
+
+// Orbital ribbon: fully 3D serpentine for space races.
+function tplOrbital(rng, n, R) {
+  const pts = [];
+  const loops = 2 + Math.floor(rng() * 3);
+  const steps = Math.max(n, 26);
+  const phaseY = rng() * Math.PI * 2;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
     pts.push({
-      x: Math.cos(ang) * r + (rng() - 0.5) * radius * 0.25,
-      z: Math.sin(ang) * r + (rng() - 0.5) * radius * 0.25,
-      y: (rng() - 0.5) * radius * 0.08,
+      x: Math.cos(t) * R * (0.8 + rng() * 0.1),
+      z: Math.sin(t) * R * (0.8 + rng() * 0.1),
+      y: Math.sin(t * loops + phaseY) * R * 0.35,
     });
   }
-  return pts;
+  return resample(pts, n);
+}
+
+// Arena oval-with-infield-chicane (kart arcade) — wide, forgiving, with jump ramp spot.
+function tplOval(rng, n, R) {
+  const pts = [];
+  const len = R * (1.1 + rng() * 0.5), wid = R * (0.55 + rng() * 0.3);
+  const segs = Math.max(n, 16);
+  for (let i = 0; i < segs; i++) {
+    const t = (i / segs) * Math.PI * 2;
+    // superellipse shape -> stadium oval
+    const cx = Math.sign(Math.cos(t)) * Math.pow(Math.abs(Math.cos(t)), 0.6) * len;
+    const cz = Math.sign(Math.sin(t)) * Math.pow(Math.abs(Math.sin(t)), 0.6) * wid;
+    const infield = rng() < 0.18 ? 0.75 : 1;         // occasional infield kink
+    pts.push({ x: cx * infield, z: cz * infield, y: rng() < 0.12 ? R * 0.04 : 0 }); // ramps
+  }
+  return resample(pts, n);
+}
+
+const TEMPLATES = [tplClassic, tplStreet, tplFigure8, tplMountain, tplMarina, tplOrbital, tplOval];
+const TEMPLATE_NAMES = ['classic', 'street', 'figure8', 'mountain', 'marina', 'orbital', 'oval'];
+
+// Resample an open waypoint list into exactly n points along its length (closed loop).
+function resample(pts, n) {
+  if (pts.length < 3) return pts;
+  // cumulative length
+  const cum = [0];
+  for (let i = 1; i <= pts.length; i++) {
+    const a = pts[i - 1], b = pts[i % pts.length];
+    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.z - a.z) + Math.abs((b.y || 0) - (a.y || 0)) * 0.5);
+  }
+  const total = cum[cum.length - 1];
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const target = (k / n) * total;
+    while (j < pts.length - 1 && cum[j + 1] < target) j++;
+    const t = (target - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]);
+    const a = pts[j], b = pts[(j + 1) % pts.length];
+    out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t });
+  }
+  return out;
+}
+
+// Back-compat wrapper (used by tests/tools): classic template.
+function genLoop(rng, points, radius) {
+  return resample(tplClassic(rng, points, radius), points);
 }
 
 function makeMap(themeKey, placeName, seedNum) {
