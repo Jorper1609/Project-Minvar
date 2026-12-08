@@ -1,0 +1,30 @@
+services:
+  mingoverse:
+    build: .
+    image: mingoverse:latest
+    container_name: mingoverse
+    restart: unless-stopped
+    ports:
+      - "3307:3307"
+    environment:
+      - NODE_ENV=production
+      - PORT=3307
+      - MINGO_DATA_DIR=/app/data
+      - MINGO_MAP_COUNT=${MINGO_MAP_COUNT:-1500}
+    volumes:
+      - mingoverse_data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3307/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Low resource profile for Synology DS224+ (ARM, limited RAM):
+    # server only handles auth/saves/rooms — no rendering, no physics.
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+volumes:
+  mingoverse_data:

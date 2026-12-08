@@ -144,6 +144,9 @@ function buildCatalog(count) {
   return maps;
 }
 
-const CATALOG = buildCatalog(600); // initial catalog: 600 truly different layouts (seeds vary geometry)
+// Catalog size configurable via env; default target: 1500 truly different layouts
+// (each map has its own seed -> unique geometry, laps, difficulty, weather).
+const MAP_COUNT = Math.max(100, Math.min(5000, +(process.env.MINGO_MAP_COUNT || 1500)));
+const CATALOG = buildCatalog(MAP_COUNT);
 
 module.exports = { THEMES, CATALOG, buildCatalog, makeMap };

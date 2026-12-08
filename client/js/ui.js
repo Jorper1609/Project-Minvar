@@ -262,8 +262,8 @@ function renderBase(body) {
      <button class="play" id="up-ship" ${d.ship.level >= 5 ? 'disabled' : ''}>${d.ship.level >= 5 ? 'Máximo' : 'Instalar módulo (500 pts)'}</button></div>
    <p style="margin-top:12px;color:#8fa3d9">Puntos disponibles: <b id="pts">—</b></p>`;
   refreshPts('#pts');
-  $('#up-base').onclick = async () => { if (await spend(500)) { d.base.level++; SaveManager.touch(); await SaveManager.save(); renderBase(body); } };
-  $('#up-ship').onclick = async () => { if (await spend(500)) { d.ship.level++; d.ship.modules.push('m' + d.ship.level); SaveManager.touch(); await SaveManager.save(); renderBase(body); } };
+  $('#up-base').onclick = async () => { if (await spend('upgrade_base')) { d.base.level++; SaveManager.touch(); await SaveManager.save(); renderBase(body); } };
+  $('#up-ship').onclick = async () => { if (await spend('module_ship')) { d.ship.level++; d.ship.modules.push('m' + d.ship.level); SaveManager.touch(); await SaveManager.save(); renderBase(body); } };
 }
 async function refreshPts(sel) {
   let pts = 0;
@@ -271,13 +271,18 @@ async function refreshPts(sel) {
   $(sel).textContent = pts;
   $(sel).dataset.pts = pts;
 }
-async function spend(cost) {
+// Server-authoritative economy: POST /spend deducts points atomically; only on
+// success we apply the local upgrade and persist the save.
+async function spend(reason, cost) {
   if (SaveManager.offline) { toast('Las mejoras requieren cuenta'); return false; }
-  const me = await api.me();
-  if (me.stats.points < cost) { toast('Puntos insuficientes'); return false; }
-  // points deducted via result/xp system; simulate by storing intent server-side not needed yet -> honest note
-  toast('Mejora aplicada (descuento pendiente de economía completa)');
-  return true;
+  try {
+    const r = await api.spend(reason);
+    toast(`-${r.spent} pts · Saldo: ${r.points}`);
+    return true;
+  } catch (err) {
+    toast(err.message || 'No se pudo gastar');
+    return false;
+  }
 }
 
 // ---- inventory ----

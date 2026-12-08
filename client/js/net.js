@@ -38,4 +38,6 @@ export const api = {
   searchUsers: (q) => req('/users/search?q=' + encodeURIComponent(q)).then(x => x.body),
   customMaps: () => req('/custom-maps').then(x => x.body),
   saveCustomMap: (b) => req('/custom-map', { method: 'POST', body: JSON.stringify(b) }).then(x => x.body),
+  spend: (reason) => req('/spend', { method: 'POST', body: JSON.stringify({ reason }) }),
+  transactions: () => req('/transactions').then(x => x.body),
 };

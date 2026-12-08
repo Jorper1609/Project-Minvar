@@ -26,7 +26,7 @@ function checkBrute(key) {
 function registerFail(key) {
   const cur = db.prepare('SELECT * FROM login_attempts WHERE key=?').get(key) || { count: 0, locked_until: 0 };
   const count = cur.count + 1;
-  const locked = count >= 8 ? Date.now() + 15 * 60 * 1000 : 0;
+  const locked = count >= 5 ? Date.now() + 15 * 60 * 1000 : 0;
   db.prepare('INSERT INTO login_attempts(key,count,locked_until) VALUES(?,?,?) ' +
     'ON CONFLICT(key) DO UPDATE SET count=?, locked_until=?')
     .run(key, count, locked, count, locked);

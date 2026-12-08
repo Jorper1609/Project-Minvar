@@ -217,6 +217,38 @@ router.get('/rankings/global', (req, res) => {
   res.json(rows);
 });
 
+// ---------- economy: server-authoritative point spending (atomic) ----------
+const SPEND_REASONS = {
+  upgrade_base: 500, module_ship: 500, paint: 150, rims: 120, accessory: 200, decoration: 100,
+};
+
+const spendTx = db.transaction((userId, reason, cost) => {
+  const st = db.prepare('SELECT points FROM stats WHERE user_id=?').get(userId);
+  if (!st) return { error: 'no_stats' };
+  if (st.points < cost) return { error: 'insufficient', points: st.points };
+  const balance = st.points - cost;
+  db.prepare('UPDATE stats SET points=? WHERE user_id=?').run(balance, userId);
+  db.prepare('INSERT INTO transactions(user_id,kind,reason,amount,balance_after,created_at) VALUES(?,?,?,?,?,?)')
+    .run(userId, 'spend', reason, cost, balance, Date.now());
+  return { ok: true, points: balance };
+});
+
+router.post('/spend', requireAuth, (req, res) => {
+  const { reason } = req.body || {};
+  const cost = SPEND_REASONS[reason];
+  if (!cost) return res.status(400).json({ error: 'motivo de gasto desconocido' });
+  const r = spendTx(req.user.id, reason, cost);
+  if (r.error === 'insufficient') return res.status(402).json({ error: 'Puntos insuficientes', points: r.points });
+  if (r.error) return res.status(500).json({ error: 'error interno' });
+  res.json({ ok: true, points: r.points, spent: cost });
+});
+
+router.get('/transactions', requireAuth, (req, res) => {
+  const rows = db.prepare('SELECT kind,reason,amount,balance_after,created_at FROM transactions WHERE user_id=? ORDER BY id DESC LIMIT 50')
+    .all(req.user.id);
+  res.json(rows);
+});
+
 // ---------- friends ----------
 router.get('/friends', requireAuth, (req, res) => {
   const rows = db.prepare(`SELECT f.friend_id, f.status, u.username FROM friends f JOIN users u ON u.id=f.friend_id WHERE f.user_id=?`)

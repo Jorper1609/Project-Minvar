@@ -112,6 +112,17 @@ function migrate() {
     created_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,          -- spend|earn
+    reason TEXT NOT NULL,        -- e.g. upgrade_base, module_ship
+    amount INTEGER NOT NULL,
+    balance_after INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_tx_user ON transactions(user_id, created_at DESC);
+
   CREATE TABLE IF NOT EXISTS events (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,       -- anime|competition|season
