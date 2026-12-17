@@ -187,28 +187,166 @@ function tplOval(rng, n, R) {
   return resample(pts, n);
 }
 
-const TEMPLATES = [tplClassic, tplStreet, tplFigure8, tplMountain, tplMarina, tplOrbital, tplOval];
-const TEMPLATE_NAMES = ['classic', 'street', 'figure8', 'mountain', 'marina', 'orbital', 'oval'];
+// Technical circuit: long main straight -> hairpin -> fast sweepers -> final chicane.
+function tplTechnical(rng, n, R) {
+  const pts = [];
+  const s = R * (0.9 + rng() * 0.6);
+  pts.push({ x: -s, z: -R * 0.45, y: 0 }, { x: s * 0.7, z: -R * 0.45, y: 0 });      // pit straight
+  for (let i = 0; i <= 6; i++) {                                                    // hairpin (180 deg)
+    const a = -Math.PI / 2 + (i / 6) * Math.PI;
+    pts.push({ x: s * 0.7 + Math.cos(a) * R * 0.22, z: -R * 0.45 + Math.sin(a) * R * 0.22 - R * 0.22, y: 0 });
+  }
+  pts.push({ x: s * 0.2, z: -R * 0.95, y: 0 }, { x: -R * 0.3, z: -R * 0.85, y: R * 0.04 }); // back section
+  for (let i = 0; i <= 5; i++) {                                                    // esses (S-curve)
+    const t = i / 5;
+    pts.push({ x: -R * 0.3 - t * R * 0.5, z: -R * 0.85 + t * R * 1.5 + Math.sin(t * Math.PI * 2) * R * 0.16, y: t * R * 0.05 });
+  }
+  pts.push({ x: -R * 0.85, z: R * 0.75, y: 0 }, { x: -R * 0.5, z: R * 0.55, y: 0 }); // final chicane
+  return resample(pts, n);
+}
+
+// Speed oval / drag strip: two very long straights, banked gentle ends (high speed).
+function tplSpeedOval(rng, n, R) {
+  const len = R * (1.4 + rng() * 0.8), wid = R * (0.35 + rng() * 0.2);
+  const pts = [];
+  const ends = 7;
+  pts.push({ x: -len, z: -wid, y: 0 }, { x: len, z: -wid, y: 0 });
+  for (let i = 1; i < ends; i++) { const a = -Math.PI / 2 + (i / ends) * Math.PI; pts.push({ x: len + Math.cos(a) * wid * 0.9, z: wid * Math.sin(a), y: R * 0.03 * Math.sin((i / ends) * Math.PI) }); }
+  pts.push({ x: len, z: wid, y: 0 }, { x: -len, z: wid, y: 0 });
+  for (let i = 1; i < ends; i++) { const a = Math.PI / 2 + (i / ends) * Math.PI; pts.push({ x: -len + Math.cos(a) * wid * 0.9, z: wid * Math.sin(a), y: R * 0.03 * Math.sin((i / ends) * Math.PI) }); }
+  return resample(pts, n);
+}
+
+// Castle / arcade loop: square-ish circuit with towers, tight 90s and a ramp jump.
+function tplCastle(rng, n, R) {
+  const pts = [];
+  const side = R * (0.55 + rng() * 0.35);
+  const corners = [{ x: -side, z: -side }, { x: side, z: -side }, { x: side, z: side }, { x: -side, z: side }];
+  for (let c = 0; c < 4; c++) {
+    const a = corners[c], b = corners[(c + 1) % 4];
+    pts.push(a);
+    if (rng() < 0.5) pts.push({ x: (a.x + b.x) / 2 + (rng() - .5) * side * 0.3, z: (a.z + b.z) / 2 + (rng() - .5) * side * 0.3, y: 0 });
+    if (c === 1) pts.push({ x: b.x, z: b.z - side * 0.25, y: side * 0.12 });        // ramp lip
+  }
+  return resample(pts, n);
+}
+
+// Underwater / tunnel serpentine: tight continuous S without straights (subway of light).
+function tplSerpentine(rng, n, R) {
+  const pts = [];
+  const waves = 3 + Math.floor(rng() * 3);
+  const steps = Math.max(n, 26);
+  const amp = R * (0.25 + rng() * 0.25);
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const rr = R * 0.7 + Math.sin(t * waves) * amp;
+    pts.push({ x: Math.cos(t) * rr, z: Math.sin(t) * rr, y: Math.abs(Math.sin(t * waves)) * R * 0.06 });
+  }
+  return resample(pts, n);
+}
+
+// Gauntlet point-to-point style closed loop: narrow canyon with staggered gates.
+function tplGauntlet(rng, n, R) {
+  const pts = [];
+  const gates = 6 + Math.floor(rng() * 5);
+  let side = 1;
+  for (let i = 0; i <= gates; i++) {
+    const t = i / gates;
+    pts.push({ x: side * R * (0.25 + rng() * 0.55), z: -R + t * R * 2, y: rng() * R * 0.06 });
+    side *= -1;
+  }
+  pts.push({ x: 0, z: R * 1.15, y: R * 0.03 }, { x: -R * 0.9, z: R * 0.6, y: 0 }, { x: -R * 0.95, z: -R * 0.4, y: 0 }, { x: -R * 0.7, z: -R * 0.95, y: 0 });
+  return resample(pts, n);
+}
+
+// Asteroid belt ring (space): circular with radial zig-zag dodges in full 3D.
+function tplAsteroidRing(rng, n, R) {
+  const pts = [];
+  const steps = Math.max(n, 24);
+  const dodge = rng() < 0.7 ? 1 : 0;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    let rr = R * (0.85 + rng() * 0.05);
+    if (dodge && i % 2 === 1) rr += R * (rng() < 0.5 ? 0.28 : -0.28);
+    pts.push({ x: Math.cos(t) * rr, z: Math.sin(t) * rr, y: Math.cos(t * (2 + Math.floor(rng() * 2))) * R * 0.22 });
+  }
+  return resample(pts, n);
+}
+
+const TEMPLATES = {
+  classic: tplClassic, street: tplStreet, figure8: tplFigure8, mountain: tplMountain,
+  marina: tplMarina, orbital: tplOrbital, oval: tplOval, technical: tplTechnical,
+  speed_oval: tplSpeedOval, castle: tplCastle, serpentine: tplSerpentine,
+  gauntlet: tplGauntlet, asteroid_ring: tplAsteroidRing,
+};
+const TEMPLATE_NAMES = Object.keys(TEMPLATES);
+
+// Which layout templates make sense for each theme (gameplay coherence).
+const THEME_TPL = {
+  anime_romance: ['classic', 'street', 'figure8', 'castle'],
+  shonen: ['classic', 'street', 'gauntlet', 'mountain'],
+  seinen: ['street', 'technical', 'mountain', 'gauntlet'],
+  josei: ['classic', 'figure8', 'street'],
+  kodomo: ['oval', 'castle', 'serpentine'],
+  f1: ['technical', 'classic', 'street', 'mountain'],
+  city: ['street', 'figure8', 'classic'],
+  tokyo_night: ['street', 'gauntlet', 'figure8'],
+  jurassic: ['mountain', 'gauntlet', 'classic'],
+  tech: ['serpentine', 'gridless' /*fallback classic*/, 'castle', 'gauntlet'].filter(x => x !== 'gridless'),
+  sea: ['marina', 'oval'],
+  space_race: ['orbital', 'asteroid_ring'],
+  planet: ['classic', 'mountain', 'speed_oval', 'gauntlet'],
+  arena: ['oval', 'castle'],
+  arcade: ['castle', 'oval', 'serpentine', 'figure8', 'speed_oval'],
+  scifi: ['orbital', 'technical', 'gauntlet', 'street'],
+};
 
 // Resample an open waypoint list into exactly n points along its length (closed loop).
+// Guarantees: >=3 distinct waypoints, minimum spacing between consecutive points.
+const MIN_SPACING = 18; // metres between checkpoints/track samples
 function resample(pts, n) {
-  if (pts.length < 3) return pts;
+  // drop near-duplicate waypoints (templates can emit coincident points)
+  let clean = [];
+  for (const p of pts) {
+    const last = clean[clean.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.5) clean.push(p);
+  }
+  if (clean.length < 3) return clean;
   // cumulative length
   const cum = [0];
-  for (let i = 1; i <= pts.length; i++) {
-    const a = pts[i - 1], b = pts[i % pts.length];
+  for (let i = 1; i <= clean.length; i++) {
+    const a = clean[i - 1], b = clean[i % clean.length];
     cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.z - a.z) + Math.abs((b.y || 0) - (a.y || 0)) * 0.5);
   }
   const total = cum[cum.length - 1];
+  // adaptive count: never sample closer than MIN_SPACING (also check closing segment)
+  let minSeg = Infinity;
+  for (let i = 0; i < clean.length; i++) {
+    const a = clean[i], b = clean[(i + 1) % clean.length];
+    minSeg = Math.min(minSeg, Math.hypot(b.x - a.x, b.z - a.z));
+  }
+  const maxN = Math.max(3, Math.floor(Math.min(total / MIN_SPACING, minSeg * 2)));
   const out = [];
+  const targetN = Math.min(Math.max(n, 6), Math.max(6, maxN));
   let j = 0;
-  for (let k = 0; k < n; k++) {
-    const target = (k / n) * total;
-    while (j < pts.length - 1 && cum[j + 1] < target) j++;
+  for (let k = 0; k < targetN; k++) {
+    const target = (k / targetN) * total;
+    while (j < clean.length - 1 && cum[j + 1] < target) j++;
     const t = (target - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]);
-    const a = pts[j], b = pts[(j + 1) % pts.length];
+    const a = clean[j], b = clean[(j + 1) % clean.length];
     out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t });
   }
+  return dedupeClose(out);
+}
+
+// Final safety pass: remove any two consecutive samples closer than 4 m.
+function dedupeClose(pts) {
+  const out = [];
+  for (const p of pts) {
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) >= 4) out.push(p);
+  }
+  while (out.length > 6 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].z - out[out.length - 1].z) < 4) out.pop();
   return out;
 }
 
@@ -217,17 +355,38 @@ function genLoop(rng, points, radius) {
   return resample(tplClassic(rng, points, radius), points);
 }
 
+// Surface & weather per theme: gameplay-relevant (grip modifiers client-side).
+const THEME_SURFACE = {
+  anime_romance: 'asphalt', shonen: 'asphalt', seinen: 'asphalt', josei: 'cobble', kodomo: 'candy',
+  f1: 'asphalt', city: 'asphalt', tokyo_night: 'neon_asphalt', jurassic: 'dirt', tech: 'metal',
+  sea: 'water', space_race: 'vacuum', planet: 'regolith', arena: 'concrete', arcade: 'neon', scifi: 'metal',
+};
+const SURFACE_GRIP = { asphalt: 1, cobble: 0.9, candy: 0.8, neon_asphalt: 0.95, dirt: 0.75, metal: 0.85, water: 1, vacuum: 0.6, concrete: 0.95, neon: 0.88, regolith: 0.7 };
+const PLANET_GRAVITY = { 'Luna': 0.16, 'Marte': 0.38, 'Kepler-9b': 0.9, 'Volkanis': 1.3, 'Glacies': 0.75, 'Sylva': 1.05, 'Desierto Rojo': 0.5, 'Óxido': 1.15 };
+
 function makeMap(themeKey, placeName, seedNum) {
   const theme = THEMES[themeKey];
   const id = `${themeKey}-${seedNum}`;
   const rng = mulberry32(hashStr(id));
+  // pick layout template from the theme-compatible set -> topologically different circuits
+  const tplNames = THEME_TPL[themeKey] || TEMPLATE_NAMES;
+  const tplName = tplNames[Math.floor(rng() * tplNames.length)];
+  const tplFn = TEMPLATES[tplName] || tplClassic;
   const nPoints = 10 + Math.floor(rng() * 14);       // 10..23 corners -> distinct layouts
   const radius = 300 + rng() * 500;                   // size varies
-  const laps = 2 + Math.floor(rng() * 3);
+  const laps = themeKey === 'arena' ? 1 : 2 + Math.floor(rng() * 3);
   const difficulty = 1 + Math.floor(rng() * 5);
-  const track = genLoop(rng, nPoints, radius);
+  const track = tplFn(rng, nPoints, radius);
   const checkpoints = track.map((p, i) => ({ x: p.x, z: p.z, index: i }));
-  const isSpace = themeKey === 'space_race';
+  const surface = THEME_SURFACE[themeKey] || 'asphalt';
+  let gravity = 1;
+  if (themeKey === 'planet') gravity = PLANET_GRAVITY[placeName.replace(/ (II|III|IV|V|VI|VII|VIII|IX|X)$/, '')] || +(0.3 + rng() * 1.2).toFixed(2);
+  const weatherPool = themeKey === 'space_race' ? ['clear'] :
+    themeKey === 'sea' ? ['clear', 'choppy', 'storm', 'sunset'] :
+    themeKey === 'tokyo_night' ? ['night', 'rain_night'] :
+    themeKey === 'planet' ? ['thin_atmo', 'dust_storm', 'clear'] :
+    ['clear', 'rain', 'night', 'sunset'];
+  const trackLen = pathLength(track);
   return {
     id,
     name: `${placeName} · ${theme.name}`,
@@ -236,20 +395,32 @@ function makeMap(themeKey, placeName, seedNum) {
     palette: theme.palette,
     vehicleClass: theme.vehicle,
     seed: seedNum,
+    template: tplName,
     laps,
     difficulty,
-    lengthKm: +(radius * 2 * Math.PI / 1000 * (1 + rng() * 0.5)).toFixed(2),
+    lengthKm: +(trackLen / 1000).toFixed(2),
     durationMin: 2 + Math.floor(rng() * 8),
     supports: themeKey === 'arena' ? ['battle'] :
       themeKey === 'anime_romance' || themeKey === 'josei' ? ['race', 'explore', 'story'] :
       ['race', 'timeattack'],
-    gravity: themeKey === 'planet' && placeName === 'Luna' ? 0.16 : 1,
-    weather: ['clear', 'rain', 'night', 'sunset'][Math.floor(rng() * 4)],
-    track: isSpace ? track.map(p => ({ ...p, y: (rng() - 0.5) * radius * 0.3 })) : track,
+    surface,
+    grip: SURFACE_GRIP[surface] || 1,
+    gravity,
+    weather: weatherPool[Math.floor(rng() * weatherPool.length)],
+    track,
     checkpoints,
     start: track[0],
     finishIndex: nPoints - 1,
   };
+}
+
+function pathLength(pts) {
+  let L = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    L += Math.hypot(b.x - a.x, b.z - a.z, (b.y || 0) - (a.y || 0));
+  }
+  return L;
 }
 
 function buildCatalog(count) {
