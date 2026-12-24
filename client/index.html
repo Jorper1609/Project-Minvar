@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MingoVerse — Infinite Worlds</title>
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">
+{ "imports": { "three": "/js/vendor/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="app">
+    <!-- Auth screen -->
+    <section id="screen-auth" class="screen">
+      <div class="auth-card">
+        <h1 class="logo">MINGO<span>VERSE</span></h1>
+        <p class="tagline">Infinite Worlds · Espacio es el lema</p>
+        <div class="tabs">
+          <button class="tab active" data-tab="login">Iniciar sesión</button>
+          <button class="tab" data-tab="register">Registrarse</button>
+        </div>
+        <form id="form-login">
+          <input name="login" placeholder="Usuario o correo" required>
+          <input name="password" type="password" placeholder="Contraseña" required>
+          <button type="submit" class="btn-primary">Entrar</button>
+        </form>
+        <form id="form-register" hidden>
+          <input name="username" placeholder="Nombre de usuario" required>
+          <input name="email" type="email" placeholder="Correo electrónico" required>
+          <input name="password" type="password" placeholder="Contraseña (mín. 8)" required>
+          <button type="submit" class="btn-primary">Crear cuenta</button>
+        </form>
+        <p id="auth-msg" class="msg"></p>
+        <button id="btn-offline" class="btn-ghost">Jugar sin cuenta (progreso local)</button>
+      </div>
+    </section>
+
+    <!-- Main menu -->
+    <section id="screen-menu" class="screen" hidden>
+      <header class="hud-top">
+        <div class="logo-sm">MINGOVERSE</div>
+        <div id="user-info" class="user-info"></div>
+        <div class="hud-actions">
+          <button id="btn-save-now" class="btn-mini">Guardar</button>
+          <button id="btn-logout" class="btn-mini danger">Salir</button>
+        </div>
+      </header>
+      <div class="menu-grid" id="menu-grid"><!-- populated by ui.js --></div>
+      <div id="panel" class="panel" hidden>
+        <div class="panel-head"><h2 id="panel-title"></h2><button id="panel-close" class="btn-mini">✕</button></div>
+        <div id="panel-body" class="panel-body"></div>
+      </div>
+    </section>
+
+    <!-- Game canvas overlay -->
+    <section id="screen-game" class="screen" hidden>
+      <div id="game-root"></div>
+      <div id="hud" class="hud">
+        <div id="hud-speed">0 km/h</div>
+        <div id="hud-lap">Vuelta 1/3</div>
+        <div id="hud-time">00:00.00</div>
+        <div id="hud-msg"></div>
+        <button id="hud-exit" class="btn-mini">Salir (Esc)</button>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
